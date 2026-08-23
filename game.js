@@ -3,6 +3,8 @@
  * homage to the classic “cross the road / river” arcade type, not a commercial clone.
  */
 
+import { loadBest as loadBestFrom, saveBest as saveBestTo } from "./storage.js";
+
 export const COLS = 13;
 export const ROWS = 13;
 export const CELL = 36;
@@ -65,10 +67,32 @@ const BASE_LANES = /** @type {LaneDef[]} */ ([
 
 const BEST_KEY = "pg-frogcross-best";
 
+function pgKv() {
+  try {
+    return window.PG && window.PG.kv ? window.PG.kv : null;
+  } catch {
+    return null;
+  }
+}
+
 export class FrogcrossGame {
   constructor() {
-    this.best = loadBest();
+    this.best = loadBestCache(BEST_KEY);
     this.resetAll();
+    // 宿主就緒後以 PG.kv 為權威刷新最高分
+    void this.refreshRemoteBest();
+  }
+
+  async refreshRemoteBest() {
+    try {
+      if (window.PG && window.PG.ready) await window.PG.ready;
+    } catch {
+      /* */
+    }
+    const remote = await loadBestFrom(BEST_KEY, pgKv());
+    if (remote.score > this.best.score) {
+      this.best = remote;
+    }
   }
 
   resetAll() {
@@ -357,11 +381,8 @@ export class FrogcrossGame {
   _saveBest() {
     if (this.score > this.best.score) {
       this.best = { score: this.score, level: this.level };
-      try {
-        localStorage.setItem(BEST_KEY, JSON.stringify(this.best));
-      } catch {
-        /* */
-      }
+      // 權威寫入 PG.kv（失敗時 storage 內部退回臨時緩存）；永不 reject
+      void saveBestTo(BEST_KEY, this.best, pgKv());
     }
   }
 
@@ -371,9 +392,10 @@ export class FrogcrossGame {
   }
 }
 
-function loadBest() {
+/** 本機臨時緩存讀值（同步、離線可用）；權威值為 PG.kv。 */
+function loadBestCache(key) {
   try {
-    const raw = JSON.parse(localStorage.getItem(BEST_KEY) || "null");
+    const raw = JSON.parse(localStorage.getItem(key) || "null");
     if (raw && typeof raw.score === "number") {
       return { score: raw.score, level: raw.level || 1 };
     }

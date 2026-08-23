@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "rev": "e3a558f",
+  "rev": "2026-08-23",
   "files": [
     "app.js",
     "audio.js",
-    "functions.js",
     "game.js",
     "index.html",
+    "storage.js",
     "styles.css"
   ]
 }
